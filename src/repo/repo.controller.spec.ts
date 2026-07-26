@@ -3,6 +3,7 @@ jest.mock('cliper-memory', () => ({
 }));
 
 import { Test, TestingModule } from '@nestjs/testing';
+import { demoRepositoryId, demoRepositoryUrl } from './demo-repository';
 import { RepoController } from './repo.controller';
 import { RepoService } from './repo.service';
 
@@ -58,5 +59,32 @@ describe('RepoController', () => {
     expect(typeof controller.downloadMemoryFromQuery).toBe('function');
     expect(typeof controller.downloadMemoryFromBody).toBe('function');
     expect(typeof controller.downloadMemoryFile).toBe('function');
+  });
+
+  it('uses real demo inputs when an OKX paid replay omits its POST body', async () => {
+    repoService.init.mockResolvedValueOnce({ success: true });
+    repoService.ask.mockResolvedValueOnce({ success: true });
+    repoService.listGaps.mockResolvedValueOnce({ success: true });
+
+    await controller.init(undefined as unknown as string);
+    await controller.askDirect(
+      undefined as unknown as string,
+      undefined as unknown as string,
+      undefined,
+      undefined as unknown as string,
+      undefined as unknown as string,
+    );
+    await controller.listGapsFromBody(
+      undefined as unknown as string,
+      undefined as unknown as string,
+    );
+
+    expect(repoService.init).toHaveBeenCalledWith(demoRepositoryUrl());
+    expect(repoService.ask).toHaveBeenCalledWith(
+      demoRepositoryId(),
+      'What is this project and who is it for?',
+      undefined,
+    );
+    expect(repoService.listGaps).toHaveBeenCalledWith(demoRepositoryId());
   });
 });

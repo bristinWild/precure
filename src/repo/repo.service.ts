@@ -17,6 +17,7 @@ import type { SearchResult } from 'cliper-memory';
 import { loadConfig, saveConfig } from 'cliper-memory/dist/config/config';
 import type { MemoryObject } from 'cliper-memory/dist/sdk/memory/memory';
 import { AiService } from '../ai/ai.service';
+import { demoRepositoryUrl } from './demo-repository';
 
 const REPOSITORY_NOT_INITIALIZED =
   'Repository memory is not initialized; run cliper init first.';
@@ -25,8 +26,6 @@ const DEFAULT_LOCK_WAIT_TIMEOUT_MS = 10 * 1000;
 const STALE_LOCK_MS = 20 * 60 * 1000;
 const DEFAULT_MEMORY_DOWNLOAD_TTL_SECONDS = 5 * 60;
 const MAX_MEMORY_DOWNLOAD_TTL_SECONDS = 15 * 60;
-const DEFAULT_DEMO_REPOSITORY_URL = 'https://github.com/bristinWild/precure';
-
 type RepositoryJobOperation = 'initialize' | 'sync';
 type RepositoryJobStatus = 'queued' | 'processing' | 'ready' | 'failed';
 
@@ -84,10 +83,7 @@ export class RepoService implements OnModuleInit {
       return;
     }
 
-    const repositoryUrl =
-      process.env.PRECURE_DEMO_REPOSITORY_URL?.trim() ||
-      DEFAULT_DEMO_REPOSITORY_URL;
-    void this.init(repositoryUrl).catch((error) => {
+    void this.init(demoRepositoryUrl()).catch((error) => {
       console.error('Precure demo repository warmup failed', error);
     });
   }

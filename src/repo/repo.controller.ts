@@ -9,7 +9,10 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { demoRepositoryId, demoRepositoryUrl } from './demo-repository';
 import { RepoService } from './repo.service';
+
+const DEFAULT_QUESTION = 'What is this project and who is it for?';
 
 @Controller('repo')
 export class RepoController {
@@ -17,12 +20,12 @@ export class RepoController {
 
   @Post('init')
   init(@Body('githubUrl') githubUrl: string) {
-    return this.repoService.init(githubUrl);
+    return this.repoService.init(githubUrl || demoRepositoryUrl());
   }
 
   @Get('init')
   initFromQuery(@Query('githubUrl') githubUrl: string) {
-    return this.repoService.init(githubUrl);
+    return this.repoService.init(githubUrl || demoRepositoryUrl());
   }
 
   @Get('status')
@@ -40,8 +43,8 @@ export class RepoController {
     @Query('audience') queryAudience?: string,
   ) {
     return this.repoService.ask(
-      bodyRepoId ?? queryRepoId,
-      bodyQuestion ?? queryQuestion,
+      bodyRepoId ?? queryRepoId ?? demoRepositoryId(),
+      bodyQuestion ?? queryQuestion ?? DEFAULT_QUESTION,
       bodyAudience ?? queryAudience,
     );
   }
@@ -52,7 +55,11 @@ export class RepoController {
     @Query('question') question: string,
     @Query('audience') audience?: string,
   ) {
-    return this.repoService.ask(repoId, question, audience);
+    return this.repoService.ask(
+      repoId || demoRepositoryId(),
+      question || DEFAULT_QUESTION,
+      audience,
+    );
   }
 
   @Post(':repoId/ask')
@@ -69,12 +76,14 @@ export class RepoController {
     @Body('repoId') bodyRepoId: string,
     @Query('repoId') queryRepoId: string,
   ) {
-    return this.repoService.sync(bodyRepoId ?? queryRepoId);
+    return this.repoService.sync(
+      bodyRepoId ?? queryRepoId ?? demoRepositoryId(),
+    );
   }
 
   @Get('sync')
   syncFromQuery(@Query('repoId') repoId: string) {
-    return this.repoService.sync(repoId);
+    return this.repoService.sync(repoId || demoRepositoryId());
   }
 
   @Post(':repoId/sync')
@@ -89,7 +98,7 @@ export class RepoController {
 
   @Get('gaps')
   listGapsDirect(@Query('repoId') repoId: string) {
-    return this.repoService.listGaps(repoId);
+    return this.repoService.listGaps(repoId || demoRepositoryId());
   }
 
   @Post('gaps')
@@ -97,7 +106,9 @@ export class RepoController {
     @Body('repoId') bodyRepoId: string,
     @Query('repoId') queryRepoId: string,
   ) {
-    return this.repoService.listGaps(bodyRepoId ?? queryRepoId);
+    return this.repoService.listGaps(
+      bodyRepoId ?? queryRepoId ?? demoRepositoryId(),
+    );
   }
 
   @Get(':repoId/gap-report')
@@ -107,7 +118,7 @@ export class RepoController {
 
   @Get('report')
   gapReportDirect(@Query('repoId') repoId: string) {
-    return this.repoService.gapReport(repoId);
+    return this.repoService.gapReport(repoId || demoRepositoryId());
   }
 
   @Post('report')
@@ -115,7 +126,9 @@ export class RepoController {
     @Body('repoId') bodyRepoId: string,
     @Query('repoId') queryRepoId: string,
   ) {
-    return this.repoService.gapReport(bodyRepoId ?? queryRepoId);
+    return this.repoService.gapReport(
+      bodyRepoId ?? queryRepoId ?? demoRepositoryId(),
+    );
   }
 
   @Get(':repoId/architecture')
@@ -125,7 +138,7 @@ export class RepoController {
 
   @Get('architecture')
   getArchitectureDirect(@Query('repoId') repoId: string) {
-    return this.repoService.getArchitecture(repoId);
+    return this.repoService.getArchitecture(repoId || demoRepositoryId());
   }
 
   @Post('architecture')
@@ -133,7 +146,9 @@ export class RepoController {
     @Body('repoId') bodyRepoId: string,
     @Query('repoId') queryRepoId: string,
   ) {
-    return this.repoService.getArchitecture(bodyRepoId ?? queryRepoId);
+    return this.repoService.getArchitecture(
+      bodyRepoId ?? queryRepoId ?? demoRepositoryId(),
+    );
   }
 
   @Get(':repoId/activity')
@@ -143,7 +158,7 @@ export class RepoController {
 
   @Get('activity')
   activityDirect(@Query('repoId') repoId: string) {
-    return this.repoService.activity(repoId);
+    return this.repoService.activity(repoId || demoRepositoryId());
   }
 
   @Post('activity')
@@ -151,7 +166,9 @@ export class RepoController {
     @Body('repoId') bodyRepoId: string,
     @Query('repoId') queryRepoId: string,
   ) {
-    return this.repoService.activity(bodyRepoId ?? queryRepoId);
+    return this.repoService.activity(
+      bodyRepoId ?? queryRepoId ?? demoRepositoryId(),
+    );
   }
 
   @Get(':repoId/memory.zip')
@@ -177,7 +194,7 @@ export class RepoController {
     @Req() request: Request,
   ) {
     return this.repoService.createMemoryDownloadLink(
-      repoId,
+      repoId || demoRepositoryId(),
       this.publicBaseUrl(request),
     );
   }
@@ -189,7 +206,7 @@ export class RepoController {
     @Req() request: Request,
   ) {
     return this.repoService.createMemoryDownloadLink(
-      bodyRepoId ?? queryRepoId,
+      bodyRepoId ?? queryRepoId ?? demoRepositoryId(),
       this.publicBaseUrl(request),
     );
   }

@@ -6,10 +6,9 @@ import {
   declareDiscoveryExtension,
 } from '@x402/extensions/bazaar';
 import type { Express, NextFunction, Request, Response } from 'express';
-import { createHash } from 'crypto';
+import { demoRepositoryId, demoRepositoryUrl } from '../repo/demo-repository';
 
 const NETWORK = 'eip155:196' as const;
-const DEFAULT_DEMO_REPOSITORY_URL = 'https://github.com/bristinWild/precure';
 
 const PRICES = {
   init: '$0.25',
@@ -429,21 +428,6 @@ function memoryDownloadOutputExample() {
     expiresAt: '2026-07-19T12:00:00.000Z',
     instructions: 'Open downloadUrl before expiresAt to download the ZIP.',
   };
-}
-
-function demoRepositoryUrl(): string {
-  return (
-    process.env.PRECURE_DEMO_REPOSITORY_URL?.trim() ||
-    DEFAULT_DEMO_REPOSITORY_URL
-  );
-}
-
-function demoRepositoryId(): string {
-  const normalizedUrl = demoRepositoryUrl()
-    .replace(/\.git$/, '')
-    .replace(/\/$/, '')
-    .toLowerCase();
-  return createHash('sha256').update(normalizedUrl).digest('hex');
 }
 
 function mcpInitializeInput(serverName: string) {

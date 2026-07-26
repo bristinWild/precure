@@ -1,6 +1,18 @@
-import { All, Body, Controller, Get, Post, Query, Req, Res } from '@nestjs/common';
+import {
+  All,
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { demoRepositoryId } from '../repo/demo-repository';
 import { McpService } from './mcp.service';
+
+const DEFAULT_RECALL_QUERY = 'Where is payment middleware configured?';
 
 @Controller()
 export class McpController {
@@ -25,8 +37,13 @@ export class McpController {
     @Query('query') queryQuery: string,
     @Query('maxResults') queryMaxResults?: string,
   ) {
-    const maxResults = bodyMaxResults ?? (queryMaxResults ? Number(queryMaxResults) : undefined);
-    return this.mcp.recall(bodyRepoId ?? queryRepoId, bodyQuery ?? queryQuery, maxResults);
+    const maxResults =
+      bodyMaxResults ?? (queryMaxResults ? Number(queryMaxResults) : undefined);
+    return this.mcp.recall(
+      bodyRepoId ?? queryRepoId ?? demoRepositoryId(),
+      bodyQuery ?? queryQuery ?? DEFAULT_RECALL_QUERY,
+      maxResults,
+    );
   }
 
   @Get('vibememory/recall')
@@ -35,6 +52,10 @@ export class McpController {
     @Query('query') query: string,
     @Query('maxResults') maxResults?: string,
   ) {
-    return this.mcp.recall(repoId, query, maxResults ? Number(maxResults) : undefined);
+    return this.mcp.recall(
+      repoId || demoRepositoryId(),
+      query || DEFAULT_RECALL_QUERY,
+      maxResults ? Number(maxResults) : undefined,
+    );
   }
 }
