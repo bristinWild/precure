@@ -6,8 +6,10 @@ import {
   declareDiscoveryExtension,
 } from '@x402/extensions/bazaar';
 import type { Express, NextFunction, Request, Response } from 'express';
+import { createHash } from 'crypto';
 
 const NETWORK = 'eip155:196' as const;
+const DEFAULT_DEMO_REPOSITORY_URL = 'https://github.com/bristinWild/precure';
 
 const PRICES = {
   init: '$0.25',
@@ -95,7 +97,7 @@ export function configurePayments(express: Express): void {
           PRICES.init,
           'Initialize a repository memory graph',
           postInput(
-            { githubUrl: 'https://github.com/owner/repository' },
+            { githubUrl: demoRepositoryUrl() },
             objectSchema(
               {
                 githubUrl: stringField('Public GitHub repository URL.'),
@@ -118,7 +120,7 @@ export function configurePayments(express: Express): void {
           'Answer a repository question',
           postInput(
             {
-              repoId: 'repository-id-from-repo-memory-indexer',
+              repoId: demoRepositoryId(),
               question: 'What is this project and who is it for?',
               audience: 'product',
             },
@@ -150,10 +152,7 @@ export function configurePayments(express: Express): void {
         'POST /repo/sync': route(
           PRICES.sync,
           'Synchronize a repository and refresh its persistent memory',
-          postInput(
-            { repoId: 'repository-id-from-repo-memory-indexer' },
-            repoIdBodySchema(),
-          ),
+          postInput({ repoId: demoRepositoryId() }, repoIdBodySchema()),
         ),
         'GET /repo/sync': route(
           PRICES.sync,
@@ -172,10 +171,7 @@ export function configurePayments(express: Express): void {
         'POST /repo/gaps': route(
           PRICES.gaps,
           'List repository risk gaps',
-          postInput(
-            { repoId: 'repository-id-from-repo-memory-indexer' },
-            repoIdBodySchema(),
-          ),
+          postInput({ repoId: demoRepositoryId() }, repoIdBodySchema()),
         ),
         'GET /repo/:repoId/gap-report': route(
           PRICES.gapReport,
@@ -189,10 +185,7 @@ export function configurePayments(express: Express): void {
         'POST /repo/report': route(
           PRICES.gapReport,
           'Generate a structured repository risk report',
-          postInput(
-            { repoId: 'repository-id-from-repo-memory-indexer' },
-            repoIdBodySchema(),
-          ),
+          postInput({ repoId: demoRepositoryId() }, repoIdBodySchema()),
         ),
         'GET /repo/:repoId/architecture': route(
           PRICES.architecture,
@@ -206,10 +199,7 @@ export function configurePayments(express: Express): void {
         'POST /repo/architecture': route(
           PRICES.architecture,
           'Retrieve the repository architecture',
-          postInput(
-            { repoId: 'repository-id-from-repo-memory-indexer' },
-            repoIdBodySchema(),
-          ),
+          postInput({ repoId: demoRepositoryId() }, repoIdBodySchema()),
         ),
         'GET /repo/:repoId/activity': route(
           PRICES.activity,
@@ -223,10 +213,7 @@ export function configurePayments(express: Express): void {
         'POST /repo/activity': route(
           PRICES.activity,
           'Retrieve repository activity and releases',
-          postInput(
-            { repoId: 'repository-id-from-repo-memory-indexer' },
-            repoIdBodySchema(),
-          ),
+          postInput({ repoId: demoRepositoryId() }, repoIdBodySchema()),
         ),
         'GET /repo/:repoId/memory.zip': route(
           PRICES.memoryDownload,
@@ -243,7 +230,7 @@ export function configurePayments(express: Express): void {
           PRICES.memoryDownload,
           'Create a secure link for a complete Precure repository memory export',
           postInput(
-            { repoId: 'repository-id-from-repo-memory-indexer' },
+            { repoId: demoRepositoryId() },
             repoIdBodySchema(),
             memoryDownloadOutputExample(),
           ),
@@ -268,7 +255,7 @@ export function configurePayments(express: Express): void {
           'Recall persistent repository memory for a coding agent',
           postInput(
             {
-              repoId: 'repository-id-from-repo-memory-indexer',
+              repoId: demoRepositoryId(),
               query: 'Where is payment middleware configured?',
               maxResults: 5,
             },
@@ -360,9 +347,10 @@ function repoIdBodySchema() {
 }
 
 function githubUrlQueryInput() {
+  const githubUrl = demoRepositoryUrl();
   return declareDiscoveryExtension({
     input: {
-      githubUrl: 'https://github.com/owner/repository',
+      githubUrl,
     },
     inputSchema: objectSchema(
       { githubUrl: stringField('Public GitHub repository URL.') },
@@ -375,7 +363,7 @@ function githubUrlQueryInput() {
 function askQueryInput() {
   return declareDiscoveryExtension({
     input: {
-      repoId: 'repository-id-from-repo-memory-indexer',
+      repoId: demoRepositoryId(),
       question: 'What is this project and who is it for?',
       audience: 'product',
     },
@@ -396,7 +384,7 @@ function askQueryInput() {
 function vibeMemoryQueryInput() {
   return declareDiscoveryExtension({
     input: {
-      repoId: 'repository-id-from-repo-memory-indexer',
+      repoId: demoRepositoryId(),
       query: 'Where is payment middleware configured?',
       maxResults: 5,
     },
@@ -421,7 +409,7 @@ function repoIdQueryInput(
   outputExample: Record<string, unknown> = { ok: true },
 ) {
   return declareDiscoveryExtension({
-    input: { repoId: 'repository-id-from-repo-memory-indexer' },
+    input: { repoId: demoRepositoryId() },
     inputSchema: repoIdBodySchema(),
     output: {
       example: outputExample,
@@ -430,16 +418,32 @@ function repoIdQueryInput(
 }
 
 function memoryDownloadOutputExample() {
+  const repoId = demoRepositoryId();
   return {
     success: true,
-    repoId: 'repository-id-from-repo-memory-indexer',
-    filename: 'precure-memory-repository-id.zip',
+    repoId,
+    filename: `precure-memory-${repoId}.zip`,
     mimeType: 'application/zip',
     downloadUrl:
       'https://precure-production.up.railway.app/repo/memory/file?token=signed-short-lived-token',
     expiresAt: '2026-07-19T12:00:00.000Z',
     instructions: 'Open downloadUrl before expiresAt to download the ZIP.',
   };
+}
+
+function demoRepositoryUrl(): string {
+  return (
+    process.env.PRECURE_DEMO_REPOSITORY_URL?.trim() ||
+    DEFAULT_DEMO_REPOSITORY_URL
+  );
+}
+
+function demoRepositoryId(): string {
+  const normalizedUrl = demoRepositoryUrl()
+    .replace(/\.git$/, '')
+    .replace(/\/$/, '')
+    .toLowerCase();
+  return createHash('sha256').update(normalizedUrl).digest('hex');
 }
 
 function mcpInitializeInput(serverName: string) {

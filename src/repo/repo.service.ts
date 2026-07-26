@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -24,6 +25,21 @@ const DEFAULT_LOCK_WAIT_TIMEOUT_MS = 10 * 1000;
 const STALE_LOCK_MS = 20 * 60 * 1000;
 const DEFAULT_MEMORY_DOWNLOAD_TTL_SECONDS = 5 * 60;
 const MAX_MEMORY_DOWNLOAD_TTL_SECONDS = 15 * 60;
+const DEFAULT_DEMO_REPOSITORY_URL = 'https://github.com/bristinWild/precure';
+
+type RepositoryJobOperation = 'initialize' | 'sync';
+type RepositoryJobStatus = 'queued' | 'processing' | 'ready' | 'failed';
+
+type RepositoryJobState = {
+  operation: RepositoryJobOperation;
+  status: RepositoryJobStatus;
+  repoId: string;
+  repositoryUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  error?: string;
+};
 
 const createArchive = require('archiver') as (
   format: 'zip',
@@ -54,10 +70,27 @@ type MemoryDownloadClaims = {
 };
 
 @Injectable()
-export class RepoService {
+export class RepoService implements OnModuleInit {
   constructor(private readonly aiService: AiService) {}
 
   private readonly cliper = new Cliper();
+  private readonly activeJobs = new Map<string, Promise<void>>();
+
+  onModuleInit(): void {
+    if (
+      process.env.NODE_ENV === 'test' ||
+      process.env.PRECURE_WARM_DEMO_ON_START === 'false'
+    ) {
+      return;
+    }
+
+    const repositoryUrl =
+      process.env.PRECURE_DEMO_REPOSITORY_URL?.trim() ||
+      DEFAULT_DEMO_REPOSITORY_URL;
+    void this.init(repositoryUrl).catch((error) => {
+      console.error('Precure demo repository warmup failed', error);
+    });
+  }
 
   private repositoryPath(repoId: string): string {
     if (!/^[a-f0-9]{64}$/.test(repoId)) {
@@ -140,6 +173,29 @@ export class RepoService {
   }
 
   async init(githubUrl: string) {
+    const { normalizedUrl, repoId } = this.repositoryIdentity(githubUrl);
+    const repoPath = this.repositoryPath(repoId);
+    if (await this.hasCompleteIndex(repoPath)) {
+      return this.repositoryJobResponse(repoId, 'ready', false);
+    }
+
+    const started = await this.startRepositoryJob(
+      repoId,
+      'initialize',
+      () => this.initializeRepository(normalizedUrl, repoId),
+      normalizedUrl,
+    );
+    return this.repositoryJobResponse(
+      repoId,
+      started ? 'queued' : 'processing',
+      true,
+    );
+  }
+
+  private repositoryIdentity(githubUrl: string): {
+    normalizedUrl: string;
+    repoId: string;
+  } {
     const githubRegex = /^https:\/\/github\.com\/[^/]+\/[^/]+(?:\.git)?\/?$/;
     if (!githubRegex.test(githubUrl)) {
       throw new BadRequestException('Invalid GitHub repository URL');
@@ -150,6 +206,10 @@ export class RepoService {
       .replace(/\/$/, '')
       .toLowerCase();
     const repoId = createHash('sha256').update(normalizedUrl).digest('hex');
+    return { normalizedUrl, repoId };
+  }
+
+  private async initializeRepository(normalizedUrl: string, repoId: string) {
     return this.withRepositoryLock(repoId, async () => {
       const repoPath = this.repositoryPath(repoId);
       let cloned = false;
@@ -178,6 +238,18 @@ export class RepoService {
   }
 
   async sync(repoId: string) {
+    await this.initializedRepositoryPath(repoId);
+    const started = await this.startRepositoryJob(repoId, 'sync', () =>
+      this.synchronizeRepository(repoId),
+    );
+    return this.repositoryJobResponse(
+      repoId,
+      started ? 'queued' : 'processing',
+      true,
+    );
+  }
+
+  private async synchronizeRepository(repoId: string) {
     return this.withRepositoryLock(repoId, async () => {
       const repoPath = await this.initializedRepositoryPath(repoId);
       const git = simpleGit(repoPath);
@@ -214,6 +286,160 @@ export class RepoService {
             ? 'Repository was already up to date; its persistent memory was refreshed.'
             : 'Repository was updated from its remote branch and its persistent memory was refreshed.',
       };
+    });
+  }
+
+  async repositoryStatus(repoId: string) {
+    const repoPath = this.repositoryPath(repoId);
+    if (await this.hasCompleteIndex(repoPath)) {
+      return this.repositoryJobResponse(repoId, 'ready', false);
+    }
+
+    const state = await this.readRepositoryJobState(repoId);
+    if (!state) {
+      return {
+        success: true,
+        repoId,
+        status: 'not_started',
+        ready: false,
+        message:
+          'Repository initialization has not started. Call Repo Memory Indexer first.',
+      };
+    }
+
+    return {
+      success: state.status !== 'failed',
+      repoId,
+      operation: state.operation,
+      status: state.status,
+      ready: state.status === 'ready',
+      createdAt: state.createdAt,
+      updatedAt: state.updatedAt,
+      completedAt: state.completedAt,
+      ...(state.error ? { error: state.error } : {}),
+    };
+  }
+
+  private repositoryJobResponse(
+    repoId: string,
+    status: RepositoryJobStatus,
+    accepted: boolean,
+  ) {
+    return {
+      success: true,
+      accepted,
+      repoId,
+      status,
+      ready: status === 'ready',
+      statusUrl: `/repo/status?repoId=${repoId}`,
+      message:
+        status === 'ready'
+          ? 'Repository memory is ready.'
+          : 'Repository processing has started. Poll statusUrl until ready is true.',
+    };
+  }
+
+  private async startRepositoryJob(
+    repoId: string,
+    operation: RepositoryJobOperation,
+    task: () => Promise<unknown>,
+    repositoryUrl?: string,
+  ): Promise<boolean> {
+    const key = `${operation}:${repoId}`;
+    if (this.activeJobs.has(key)) return false;
+
+    const now = new Date().toISOString();
+    await this.writeRepositoryJobState({
+      operation,
+      status: 'queued',
+      repoId,
+      repositoryUrl,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const promise = new Promise<void>((resolve) => setImmediate(resolve))
+      .then(async () => {
+        await this.updateRepositoryJobState(repoId, {
+          operation,
+          status: 'processing',
+          repositoryUrl,
+        });
+        await task();
+        await this.updateRepositoryJobState(repoId, {
+          operation,
+          status: 'ready',
+          repositoryUrl,
+          completedAt: new Date().toISOString(),
+          error: undefined,
+        });
+      })
+      .catch(async (error: unknown) => {
+        const message =
+          error instanceof Error ? error.message : 'Repository job failed.';
+        await this.updateRepositoryJobState(repoId, {
+          operation,
+          status: 'failed',
+          repositoryUrl,
+          completedAt: new Date().toISOString(),
+          error: message,
+        });
+        console.error(`Precure ${operation} job failed for ${repoId}`, error);
+      })
+      .finally(() => {
+        this.activeJobs.delete(key);
+      });
+
+    this.activeJobs.set(key, promise);
+    return true;
+  }
+
+  private repositoryJobStatePath(repoId: string): string {
+    return path.join(
+      process.cwd(),
+      'storage',
+      'repository-jobs',
+      `${repoId}.json`,
+    );
+  }
+
+  private async readRepositoryJobState(
+    repoId: string,
+  ): Promise<RepositoryJobState | undefined> {
+    const statePath = this.repositoryJobStatePath(repoId);
+    if (!(await fs.pathExists(statePath))) return undefined;
+
+    try {
+      return (await fs.readJson(statePath)) as RepositoryJobState;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async writeRepositoryJobState(
+    state: RepositoryJobState,
+  ): Promise<void> {
+    const statePath = this.repositoryJobStatePath(state.repoId);
+    await fs.ensureDir(path.dirname(statePath));
+    await fs.writeJson(statePath, state, { spaces: 2 });
+  }
+
+  private async updateRepositoryJobState(
+    repoId: string,
+    update: Pick<RepositoryJobState, 'operation' | 'status' | 'repositoryUrl'> &
+      Partial<Pick<RepositoryJobState, 'completedAt' | 'error'>>,
+  ): Promise<void> {
+    const existing = await this.readRepositoryJobState(repoId);
+    const now = new Date().toISOString();
+    await this.writeRepositoryJobState({
+      operation: update.operation,
+      status: update.status,
+      repoId,
+      repositoryUrl: update.repositoryUrl ?? existing?.repositoryUrl,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      completedAt: update.completedAt,
+      error: update.error,
     });
   }
 

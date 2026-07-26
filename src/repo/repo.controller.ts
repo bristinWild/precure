@@ -25,6 +25,11 @@ export class RepoController {
     return this.repoService.init(githubUrl);
   }
 
+  @Get('status')
+  status(@Query('repoId') repoId: string) {
+    return this.repoService.repositoryStatus(repoId);
+  }
+
   @Post('ask')
   askDirect(
     @Body('repoId') bodyRepoId: string,

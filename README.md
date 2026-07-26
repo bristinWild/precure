@@ -75,8 +75,8 @@ VibeMemory exposes `recall`. It returns compact, grounded memory snippets and me
 
 | Tool                | Input                                                                                                                      | Result                                                                         |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `init_repo`         | `{ "github_url": "https://github.com/owner/repository" }`                                                                  | `{ success, cloned, indexed, repoId }`                                         |
-| `sync_repo`         | `{ "repoId": "<repoId>" }`                                                                                                 | Pull the remote branch and refresh persistent memory                           |
+| `init_repo`         | `{ "github_url": "https://github.com/owner/repository" }`                                                                  | Immediately returns `{ accepted, status, repoId, statusUrl }`; indexing continues in the background |
+| `sync_repo`         | `{ "repoId": "<repoId>" }`                                                                                                 | Immediately returns a tracked background refresh job                           |
 | `ask`               | `{ "repoId": "<repoId>", "question": "...", "audience": "marketing \| design \| DevOps \| HR \| product \| engineering" }` | Grounded, audience-aware natural-language answer with memory-ID citations      |
 | `list_gaps`         | `{ "repoId": "<repoId>" }`                                                                                                 | Gap memories, ordered high → medium → low severity                             |
 | `gap_report`        | `{ "repoId": "<repoId>" }`                                                                                                 | Gap memories, dependency memories, and activity memories                       |
@@ -110,6 +110,7 @@ clients can continue to use `/mcp` and `/vibememory/mcp`.
 | Method | Route                                    | Body / purpose                                                                                       |
 | ------ | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `POST` | `/repo/init`                             | `{ "githubUrl": "https://github.com/owner/repository" }`                                             |
+| `GET`  | `/repo/status?repoId=<repoId>`           | Free status check for initialization or synchronization; poll until `ready` is `true`                |
 | `POST` | `/repo/ask`                              | `{ "repoId": "…", "question": "…", "audience": "optional" }`                                         |
 | `POST` | `/repo/sync`                             | `{ "repoId": "…" }`                                                                                  |
 | `GET`  | `/repo/gaps?repoId=<repoId>`             | List known gap memories                                                                              |
@@ -121,6 +122,13 @@ clients can continue to use `/mcp` and `/vibememory/mcp`.
 | `POST` | `/vibememory/recall`                     | `{ "repoId": "…", "query": "…", "maxResults": 5 }`                                                   |
 
 `repoId` must be a 64-character lowercase SHA-256 hexadecimal string. Unknown or uninitialized IDs return the guidance: `Repository memory is not initialized; run cliper init first.`
+
+Repository initialization and synchronization are intentionally asynchronous so
+marketplace calls receive a response within the platform timeout. Their first
+response includes a free `statusUrl`; poll it until `ready` is `true` before
+calling services that read repository memory. The production service warms a
+real public demo repository on startup so the discovery examples are testable
+instead of using placeholder IDs.
 
 ## Payments and x402
 

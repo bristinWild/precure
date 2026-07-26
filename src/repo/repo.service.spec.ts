@@ -62,6 +62,45 @@ describe('RepoService', () => {
     } as NotFoundException);
   });
 
+  it('queues repository initialization without waiting for indexing', async () => {
+    jest.spyOn(service as any, 'hasCompleteIndex').mockResolvedValueOnce(false);
+    jest
+      .spyOn(service as any, 'startRepositoryJob')
+      .mockResolvedValueOnce(true);
+
+    await expect(
+      service.init('https://github.com/bristinWild/precure'),
+    ).resolves.toEqual(
+      expect.objectContaining({
+        success: true,
+        accepted: true,
+        status: 'queued',
+        ready: false,
+        repoId: expect.stringMatching(/^[a-f0-9]{64}$/),
+        statusUrl: expect.stringContaining('/repo/status?repoId='),
+      }),
+    );
+  });
+
+  it('queues repository synchronization without waiting for re-indexing', async () => {
+    jest
+      .spyOn(service as any, 'initializedRepositoryPath')
+      .mockResolvedValueOnce('/tmp/precure-repository');
+    jest
+      .spyOn(service as any, 'startRepositoryJob')
+      .mockResolvedValueOnce(true);
+
+    await expect(service.sync(REPO_ID)).resolves.toEqual(
+      expect.objectContaining({
+        success: true,
+        accepted: true,
+        status: 'queued',
+        ready: false,
+        repoId: REPO_ID,
+      }),
+    );
+  });
+
   it('orders gaps by severity', async () => {
     const { gaps, stakeholderSummary } = await service.listGaps(REPO_ID);
     const severity = gaps.map((gap) => gap.metadata.severity);
