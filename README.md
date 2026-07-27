@@ -152,7 +152,7 @@ Set `PRECURE_PAYMENT_MODE=x402` to enable the OKX x402 Express middleware. In th
 
 Important: x402 middleware prices an HTTP route, not an individual JSON-RPC tool. The dedicated API routes above match the marketplace-listed fees directly. An MCP initialization request is also a `POST /mcp` request and is therefore challenged in x402 mode.
 
-An unpaid paid request should return `402` with a `PAYMENT-REQUIRED` header. This includes a plain `GET /mcp` endpoint probe, which allows OKX.AI's User-flow validator to verify that the endpoint is x402-gated. After a valid compatible payment, the payment SDK is expected to settle it and allow the request through with a settlement response header.
+An unpaid paid request should return `402` with a `PAYMENT-REQUIRED` header. This includes a plain `GET /mcp` endpoint probe, which allows OKX.AI's User-flow validator to verify that the endpoint is x402-gated. After a valid compatible payment, the official OKX facilitator verifies and synchronously settles it, then allows the request through with a finalized settlement response header.
 
 For marketplace compatibility, a paid bare `GET /mcp` or empty `POST /mcp`
 replay returns a compact `200` capability document immediately. The x402

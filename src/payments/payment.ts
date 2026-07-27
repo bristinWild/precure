@@ -71,11 +71,11 @@ export function configurePayments(express: Express): void {
     apiKey: OKX_API_KEY,
     secretKey: OKX_SECRET_KEY,
     passphrase: OKX_PASSPHRASE,
-    // The SDK's asynchronous settlement mode returns the verified resource
-    // immediately with a pending settlement receipt. Waiting for an X Layer
-    // confirmation here made otherwise successful marketplace calls exceed
-    // the OKX.AI review timeout.
-    syncSettle: false,
+    // OKX listing verification expects the official facilitator to return a
+    // finalized settlement proof, rather than an asynchronous "pending"
+    // receipt. Repository work is queued separately, so waiting here no longer
+    // risks blocking the resource handler on repository indexing.
+    syncSettle: true,
   });
   const resourceServer = new x402ResourceServer(facilitator).register(
     NETWORK,
